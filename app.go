@@ -857,14 +857,9 @@ func (m *Model) layout() {
 
 const composerMaxLines = 8
 
-// fitInput grows or shrinks the message box to its content (wrapped lines count).
+// fitInput grows or shrinks the message box to its content, wrapped as the textarea wraps it.
 func (m *Model) fitInput() {
-	w := max(1, m.input.Width())
-	lines := 0
-	for _, l := range strings.Split(m.input.Value(), "\n") {
-		lines += max(1, (lipgloss.Width(l)+w-1)/w)
-	}
-	h := min(max(lines, 1), composerMaxLines)
+	h := min(textareaRows(m.input.Value(), m.input.Width()), composerMaxLines)
 	changed := h != m.composerH
 	m.composerH = h
 	m.input.SetHeight(h)

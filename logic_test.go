@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -404,5 +405,29 @@ func TestQuestionFormWraps(t *testing.T) {
 	v := ansi.Strip(m.questionView())
 	if !strings.Contains(v, "the gift card covers the rest") || !strings.Contains(v, "Other:") {
 		t.Errorf("cursor row cut off:\n%s", v)
+	}
+}
+
+// The message box is as tall as the textarea's wrapped text: a word that no
+// longer fits moves down a row before the line is full, and the box grows then,
+// not a few words later.
+func TestTextareaRows(t *testing.T) {
+	words := []string{"a", "fix", "the", "message", "box", "wraps", "too", "late", "supercalifragilistic", "x"}
+	for w := 8; w <= 40; w += 3 {
+		for n := 1; n <= 30; n++ {
+			var parts []string
+			for i := range n {
+				parts = append(parts, words[(i*7+n)%len(words)])
+			}
+			for _, value := range []string{strings.Join(parts, " "), strings.Join(parts, " ") + " "} {
+				ta := textarea.New()
+				ta.ShowLineNumbers, ta.Prompt = false, ""
+				ta.SetWidth(w)
+				ta.SetValue(value) // the cursor ends up after the last word
+				if got, want := textareaRows(value, ta.Width()), ta.LineInfo().Height; got != want {
+					t.Fatalf("width %d, %q: %d rows, the textarea shows %d", ta.Width(), value, got, want)
+				}
+			}
+		}
 	}
 }

@@ -625,12 +625,10 @@ func (m Model) questionView() string {
 				fw := max(10, inner-2-lead)
 				f.text[i].SetWidth(fw)
 				// the field keeps its full height, so it never scrolls while the answer fits;
-				// the blank lines under the answer aren't shown
+				// only the rows the answer wraps onto are shown
 				f.text[i].SetHeight(answerLines)
 				field := strings.Split(f.text[i].View(), "\n")
-				for len(field) > 1 && strings.TrimSpace(ansi.Strip(field[len(field)-1])) == "" {
-					field = field[:len(field)-1]
-				}
+				field = field[:min(len(field), textareaRows(f.text[i].Value(), f.text[i].Width()))]
 				rest := make([]string, 0, len(field)-1)
 				for _, l := range field[1:] {
 					rest = append(rest, strings.Repeat(" ", lead)+l)

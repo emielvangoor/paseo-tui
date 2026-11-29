@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The command center (`p`) no longer runs off the bottom of the window. A full list sat one eighth
   down from the top and pushed its last line and bottom border off screen; it now moves up to fit.
+- The message box grows as soon as a word wraps to the next line. It counted characters, so the word
+  that moved down stayed hidden until a few more words filled the line. The own-answer field of a
+  question had the same problem.
 
 ## [0.11.2] - 2026-11-29
 
