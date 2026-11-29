@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -198,5 +199,68 @@ func TestAskPlanRounds(t *testing.T) {
 	m.perms["a"] = []PermissionReq{round("9", "select", "Something else")}
 	if m.driveAsk("a") != nil || m.askPlans["a"] != nil {
 		t.Fatal("a different question was answered from the plan")
+	}
+}
+
+// Oh My Pi's ask (19.x) titles each round "Header\n\n(N selected) Question": the
+// count after the header must not end the answering. A required multiple choice
+// asks its first round without "Done selecting"; when it comes back for more,
+// the form shows what's checked already, and only changes are sent.
+func TestAskMultiRoundsWithHeader(t *testing.T) {
+	meta := json.RawMessage(`{"extensionUiMethod":"select"}`)
+	round := func(id, title string, done bool) PermissionReq {
+		opts := `{"label":"Apple"},{"label":"Banana"},{"label":"Cherry"},{"label":"Other (type your own)"}`
+		if done {
+			opts += `,{"label":"[+] Done selecting"}`
+		}
+		in := `{"questions":[{"question":` + strconv.Quote(title) + `,"header":"Response","options":[` + opts + `]}]}`
+		return PermissionReq{ID: id, Kind: "question", Title: title, Input: json.RawMessage(in), Metadata: meta}
+	}
+	const q = "Fruits\n\nPick the fruits you like"
+	const q1 = "Fruits\n\n(1 selected) Pick the fruits you like"
+	const q2 = "Fruits\n\n(2 selected) Pick the fruits you like"
+	sent := func(m *Model, req PermissionReq) bool {
+		m.perms["a"] = []PermissionReq{req}
+		return m.driveAsk("a") != nil
+	}
+
+	// an optional multiple choice: both picks, then Done, all from one form
+	m := &Model{perms: map[string][]PermissionReq{}, askPlans: map[string]*askPlan{}}
+	m.perms["a"] = []PermissionReq{round("1", q, true)}
+	_, qs, _ := m.pendingQuestion("a")
+	mm, _ := m.openQuestion("a", m.perms["a"][0], qs)
+	*m = mm.(Model)
+	m.question.picked[0] = map[int]bool{0: true, 2: true}
+	if m.submitQuestion() == nil {
+		t.Fatal("first round not answered")
+	}
+	plan := m.askPlans["a"]
+	if !sent(m, round("2", q1, true)) || !sent(m, round("3", q2, true)) || !plan.finished {
+		t.Fatalf("rounds after the header's count not answered: %+v", plan)
+	}
+
+	// a required one: its first round looks like a single choice
+	m = &Model{perms: map[string][]PermissionReq{}, askPlans: map[string]*askPlan{}}
+	m.perms["a"] = []PermissionReq{round("1", q, false)}
+	_, qs, _ = m.pendingQuestion("a")
+	mm, _ = m.openQuestion("a", m.perms["a"][0], qs)
+	*m = mm.(Model)
+	m.question.picked[0] = map[int]bool{0: true} // Apple
+	m.submitQuestion()
+	m.perms["a"] = []PermissionReq{round("2", q1, true)}
+	_, qs, _ = m.pendingQuestion("a")
+	mm, _ = m.openQuestion("a", m.perms["a"][0], qs)
+	*m = mm.(Model)
+	if !m.question.picked[0][0] || len(m.question.picked[0]) != 1 {
+		t.Fatalf("the question came back without Apple checked: %v", m.question.picked[0])
+	}
+	m.question.picked[0][1] = true // add Banana
+	m.submitQuestion()
+	plan = m.askPlans["a"]
+	if len(plan.picks) != 0 || len(plan.sent) != 1 || plan.sent[0] != "Banana" {
+		t.Fatalf("sent %v (left %v), want only Banana: Apple is checked already", plan.sent, plan.picks)
+	}
+	if !sent(m, round("3", q2, true)) || !plan.finished {
+		t.Fatalf("Done selecting not sent: %+v", plan)
 	}
 }

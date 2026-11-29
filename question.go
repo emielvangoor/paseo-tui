@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -128,14 +129,14 @@ func ompSelectRound(p PermissionReq, q question) question {
 	return q
 }
 
-// stripSelected drops the "(2 selected) " Oh My Pi puts before later rounds' titles.
+// selectedCount is the "(2 selected) " Oh My Pi puts before the question of a
+// multiple choice's later rounds: at the start of the title, or after the
+// field's header ("Fruits\n\n(1 selected) Pick the fruits you like").
+var selectedCount = regexp.MustCompile(`(?m)^\(\d+ selected\) `)
+
+// stripSelected drops that count, so every round has the same title.
 func stripSelected(title string) string {
-	if rest, ok := strings.CutPrefix(title, "("); ok {
-		if n, tail, ok := strings.Cut(rest, " selected) "); ok && strings.Trim(n, "0123456789") == "" {
-			return tail
-		}
-	}
-	return title
+	return selectedCount.ReplaceAllString(title, "")
 }
 
 // pendingQuestion is the agent's first pending request when it's a question
@@ -168,6 +169,15 @@ type questionForm struct {
 	picked             []map[int]bool   // chosen options per question
 	text               []textarea.Model // own answer per question
 	err                string
+	checked            map[string]bool // an Oh My Pi multiple choice: options already checked in earlier rounds
+}
+
+// ompChecked is what an agent's Oh My Pi multiple choice has checked so far,
+// for a question that comes back for more rounds: a required one asks its first
+// round without "Done selecting", so it looks like a single choice until then.
+type ompChecked struct {
+	title  string
+	labels map[string]bool
 }
 
 func (m *Model) openQuestion(agentID string, p PermissionReq, qs []question) (tea.Model, tea.Cmd) {
@@ -188,6 +198,18 @@ func (m *Model) openQuestion(agentID string, p PermissionReq, qs []question) (te
 		}
 	}
 	f.rows = append(f.rows, qRow{-1, 0})
+	if c, ok := m.ompChecked[agentID]; ok {
+		if len(qs) == 1 && qs[0].omp != nil && qs[0].omp.title == c.title {
+			f.checked = c.labels // the same question again: it shows what's checked already
+			for j, o := range qs[0].Options {
+				if c.labels[o.Label] {
+					f.picked[0][j] = true
+				}
+			}
+		} else {
+			delete(m.ompChecked, agentID)
+		}
+	}
 	m.question, m.overlay = f, ovQuestion
 	if m.focus == focusInput {
 		m.focus, m.slash = focusList, nil
@@ -375,11 +397,19 @@ func (m *Model) submitQuestion() tea.Cmd {
 	}
 	m.overlay, m.question = ovNone, nil
 	if q := f.qs[0]; len(f.qs) == 1 && q.omp != nil {
-		plan := &askPlan{title: q.omp.title, picks: f.labels(0), custom: strings.TrimSpace(f.text[0].Value()),
-			done: q.omp.done, answered: map[string]bool{}}
+		// Oh My Pi toggles an option each time it's picked: send the ones that changed
+		var picks []string
+		for j, o := range q.Options {
+			if f.picked[0][j] != f.checked[o.Label] {
+				picks = append(picks, o.Label)
+			}
+		}
+		plan := &askPlan{title: q.omp.title, picks: picks, custom: strings.TrimSpace(f.text[0].Value()),
+			done: q.omp.done, answered: map[string]bool{}, checked: f.checked}
 		if !q.MultiSelect && plan.custom != "" {
 			plan.picks = nil
 		}
+		delete(m.ompChecked, f.agentID)
 		m.askPlans[f.agentID] = plan
 		m.setStatus("Answering…", false)
 		return m.driveAsk(f.agentID)
@@ -428,6 +458,8 @@ type askPlan struct {
 	answered   map[string]bool // requests already answered
 	since      time.Time       // when the plan finished, to open the next field's question
 	finished   bool
+	checked    map[string]bool // checked before this plan (a multiple choice coming back)
+	sent       []string        // options picked by this plan
 }
 
 // driveAsk answers the agent's pending Oh My Pi round from its plan. When the
@@ -468,12 +500,13 @@ func (m *Model) driveAsk(agentID string) tea.Cmd {
 		switch {
 		case len(plan.picks) > 0:
 			value, plan.picks = plan.picks[0], plan.picks[1:]
+			plan.sent = append(plan.sent, value)
 		case plan.custom != "" && !plan.customSent:
 			value, plan.customSent = ompOther, true
 		case plan.done != "":
 			value = plan.done
 		}
-	case (meta.Method == "input" || meta.Method == "editor") && title == plan.title && plan.customSent && plan.custom != "":
+	case (meta.Method == "input" || meta.Method == "editor") && stripSelected(title) == plan.title && plan.customSent && plan.custom != "":
 		value, plan.custom = plan.custom, ""
 	}
 	if value == "" { // not a round of this question: leave it to the user
@@ -484,6 +517,21 @@ func (m *Model) driveAsk(agentID string) tea.Cmd {
 	last := value == plan.done || (plan.done == "" && len(plan.picks) == 0 && (plan.custom == "" || !plan.customSent) && value != ompOther)
 	if last {
 		plan.finished, plan.since = true, time.Now()
+		if plan.done == "" {
+			// a required multiple choice asks its first round without "Done selecting":
+			// if this question comes back, it opens with these options checked
+			labels := map[string]bool{}
+			for l, on := range plan.checked {
+				labels[l] = on
+			}
+			for _, l := range plan.sent {
+				labels[l] = !labels[l]
+			}
+			if m.ompChecked == nil {
+				m.ompChecked = map[string]ompChecked{}
+			}
+			m.ompChecked[agentID] = ompChecked{title: plan.title, labels: labels}
+		}
 	}
 	what := ""
 	if last {

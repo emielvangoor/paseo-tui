@@ -159,14 +159,15 @@ type Model struct {
 	menu           *ActionMenu
 	projForm       *ProjectForm
 	renaming       *renameForm
-	panes          map[paneID]*termPane // floating terminal panes (e editor, F files) per workspace, also while hidden
-	question       *questionForm        // the open answer form of an agent's question
-	askPlans       map[string]*askPlan  // agent -> an Oh My Pi question being answered round by round
-	history        *historyList         // History (H): all agents, archived ones included
-	usage          *usagePanel          // Plan usage (U), kept between openings
-	paneShown      paneID               // which one ovPane shows
-	pendingNewForm *NewAgentForm        // New workspace form waiting for "+ Add project…" to finish
-	detailsScroll  int                  // scroll offset of the details panel
+	panes          map[paneID]*termPane  // floating terminal panes (e editor, F files) per workspace, also while hidden
+	question       *questionForm         // the open answer form of an agent's question
+	askPlans       map[string]*askPlan   // agent -> an Oh My Pi question being answered round by round
+	ompChecked     map[string]ompChecked // agent -> options its Oh My Pi multiple choice has checked so far
+	history        *historyList          // History (H): all agents, archived ones included
+	usage          *usagePanel           // Plan usage (U), kept between openings
+	paneShown      paneID                // which one ovPane shows
+	pendingNewForm *NewAgentForm         // New workspace form waiting for "+ Add project…" to finish
+	detailsScroll  int                   // scroll offset of the details panel
 	drag           dragTarget
 	modelCache     map[string][]ModelInfo // provider -> models
 	vpLines        []string               // rendered transcript lines, for mouse selection
@@ -226,6 +227,7 @@ func NewModel(cfg BridgeConfig) Model {
 		cmdLoading: map[string]bool{},
 		cmdErr:     map[string]string{},
 		askPlans:   map[string]*askPlan{},
+		ompChecked: map[string]ompChecked{},
 		wsViews:    map[string]*wsView{},
 		timeline:   NewTimeline(),
 		render:     render,

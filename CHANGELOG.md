@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Oh My Pi multiple-choice questions can be sent again. Its newer `ask` puts the "(1 selected)"
+  count after the question's header, so after the first pick paseo-tui stopped answering, and the
+  question came back as an empty form. A required multiple choice, which Oh My Pi first asks without
+  "Done selecting", now comes back with your earlier picks checked, and only the changes are sent.
+
 ## [0.11.1] - 2026-11-29
 
 ### Fixed
