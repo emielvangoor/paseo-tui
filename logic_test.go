@@ -375,3 +375,34 @@ func TestUsageText(t *testing.T) {
 		t.Errorf("pace %q", got)
 	}
 }
+
+// A question's long options and a long own answer are wrapped, never cut off,
+// and the form scrolls to keep the whole of the row under the cursor in view.
+func TestQuestionFormWraps(t *testing.T) {
+	desc := "rejects the order when the postcode, the country and the house number don't match what the carrier knows"
+	label := "Address check against the carrier's own database of every delivery point"
+	answer := "also check that the shipping method is available for the address and that the gift card covers the rest"
+	qs := []question{{Question: "Which checks?", Header: "Checks", AllowOther: true,
+		Options: []questionOption{{Label: label, Description: desc}, {Label: "Stock"}}}}
+	next, _ := (&Model{width: 60, height: 40}).openQuestion("a", PermissionReq{ID: "p"}, qs)
+	m := next.(Model)
+	m.question.cur = 2 // the own-answer field
+	m.question.focusText()
+	m.question.text[0].SetValue(answer)
+	flat := func() string { return strings.Join(strings.Fields(ansi.Strip(m.questionView())), " ") }
+	clean := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	view := flat()
+	for _, want := range []string{label, desc, answer} {
+		// words wrap onto lines inside the frame, so compare the words in order, borders removed
+		v := strings.NewReplacer("│", " ", "▌", " ").Replace(view)
+		if !strings.Contains(clean(v), clean(want)) {
+			t.Errorf("not shown whole: %q\n%s", want, m.questionView())
+		}
+	}
+	// in a short window, the cursor row is shown whole
+	m.height = 16
+	v := ansi.Strip(m.questionView())
+	if !strings.Contains(v, "the gift card covers the rest") || !strings.Contains(v, "Other:") {
+		t.Errorf("cursor row cut off:\n%s", v)
+	}
+}

@@ -916,7 +916,13 @@ func (m Model) permBox(a Agent, w int) string {
 				lines = append(lines, sMuted.Render(fmt.Sprintf("   … %d more (enter lists them all)", len(q.Options)-shown)))
 				break
 			}
-			lines = append(lines, truncate("  "+sMuted.Render(mark)+o.Label, inner))
+			for j, l := range wrapLines(o.Label, inner-4) { // long labels wrap under themselves
+				if j == 0 {
+					lines = append(lines, "  "+sMuted.Render(mark)+l)
+				} else {
+					lines = append(lines, "    "+l)
+				}
+			}
 		}
 		if q.showsText() && len(q.Options) > 0 {
 			lines = append(lines, "  "+sMuted.Render(mark+"Other: your own answer"))

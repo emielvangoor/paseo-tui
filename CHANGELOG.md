@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The keyboard help (`?`) lists the shortcuts it was missing: `space` and `enter` fold a project,
   `shift+tab`, `ctrl+b` and `ctrl+c`, the message box's `tab`, `backspace` (removes the last image),
   `/clear` and `/exit`, `esc` to clear a selection, and a Mouse section.
+- Questions no longer cut off long answers. In the form, an option's label and description wrap
+  onto as many lines as they need, the description under the label. Your own answer wraps too and grows
+  to 6 lines. The form scrolls to keep the whole row under the cursor in view, and its key hints wrap
+  instead of being cut off. Long options also wrap in the question box above the message field.
 
 ## [0.11.0] - 2026-11-27
 

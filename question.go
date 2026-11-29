@@ -6,10 +6,30 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
+
+// answerLines is how tall an own answer grows before it scrolls inside its field.
+const answerLines = 6
+
+// newAnswerField is a question's own-answer field: it wraps, so a long answer
+// stays readable; enter and the arrows stay with the form.
+func newAnswerField(placeholder string) textarea.Model {
+	t := textarea.New()
+	t.Placeholder = placeholder
+	t.ShowLineNumbers = false
+	t.Prompt = ""
+	t.CharLimit = 0
+	t.SetHeight(answerLines) // full height, so it doesn't scroll while the answer fits
+	t.MaxHeight = answerLines
+	t.FocusedStyle.CursorLine = lipgloss.NewStyle()
+	t.KeyMap.InsertNewline.SetKeys("ctrl+j")
+	t.Blur()
+	return t
+}
 
 // Questions an agent asks (permission requests of kind "question", e.g. Claude's
 // AskUserQuestion or Oh My Pi's ask): enter opens one scrollable form with every
@@ -143,23 +163,23 @@ type questionForm struct {
 	input              json.RawMessage
 	qs                 []question
 	rows               []qRow
-	cur                int               // index in rows
-	top                int               // first body line shown
-	picked             []map[int]bool    // chosen options per question
-	text               []textinput.Model // own answer per question
+	cur                int              // index in rows
+	top                int              // first body line shown
+	picked             []map[int]bool   // chosen options per question
+	text               []textarea.Model // own answer per question
 	err                string
 }
 
 func (m *Model) openQuestion(agentID string, p PermissionReq, qs []question) (tea.Model, tea.Cmd) {
 	f := &questionForm{agentID: agentID, requestID: p.ID, input: p.Input, qs: qs,
-		picked: make([]map[int]bool, len(qs)), text: make([]textinput.Model, len(qs))}
+		picked: make([]map[int]bool, len(qs)), text: make([]textarea.Model, len(qs))}
 	for i, q := range qs {
 		f.picked[i] = map[int]bool{}
 		placeholder := "type your own answer"
 		if len(q.Options) == 0 {
 			placeholder = "type your answer"
 		}
-		f.text[i] = pfInput(orDefault(q.Placeholder, placeholder), "")
+		f.text[i] = newAnswerField(orDefault(q.Placeholder, placeholder))
 		for j := range q.Options {
 			f.rows = append(f.rows, qRow{i, j})
 		}
@@ -488,7 +508,7 @@ func (m Model) questionView() string {
 	w := max(50, min(110, m.width-6))
 	inner := w - 4
 	var lines []string
-	rowLine := map[int]int{} // row -> its line
+	rowLine, rowEnd := map[int]int{}, map[int]int{} // row -> its first and last line
 	for i, q := range f.qs {
 		if i > 0 {
 			lines = append(lines, "")
@@ -525,6 +545,18 @@ func (m Model) questionView() string {
 			if sel {
 				cursor = sAccent.Render("▌ ")
 			}
+			// every line of a row: the cursor bar down its side, and the selection background
+			add := func(first string, rest []string) {
+				rowLine[ri] = len(lines)
+				for _, l := range append([]string{first}, rest...) {
+					l = cursor + l
+					if sel {
+						l = fillBg(l, inner, cSelBg)
+					}
+					lines = append(lines, l)
+				}
+				rowEnd[ri] = len(lines) - 1
+			}
 			if r.opt < 0 {
 				label := "Other: "
 				if len(q.Options) == 0 {
@@ -540,9 +572,22 @@ func (m Model) questionView() string {
 						mark = map[bool]string{true: "[x] ", false: "(•) "}[q.MultiSelect]
 					}
 				}
-				f.text[i].Width = max(10, inner-lipgloss.Width(label+mark)-4)
-				rowLine[ri] = len(lines)
-				lines = append(lines, cursor+mark+sMuted.Render(label)+f.text[i].View())
+				// the field grows with the answer, wrapped, up to answerLines
+				lead := lipgloss.Width(mark + label)
+				fw := max(10, inner-2-lead)
+				f.text[i].SetWidth(fw)
+				// the field keeps its full height, so it never scrolls while the answer fits;
+				// the blank lines under the answer aren't shown
+				f.text[i].SetHeight(answerLines)
+				field := strings.Split(f.text[i].View(), "\n")
+				for len(field) > 1 && strings.TrimSpace(ansi.Strip(field[len(field)-1])) == "" {
+					field = field[:len(field)-1]
+				}
+				rest := make([]string, 0, len(field)-1)
+				for _, l := range field[1:] {
+					rest = append(rest, strings.Repeat(" ", lead)+l)
+				}
+				add(mark+sMuted.Render(label)+field[0], rest)
 				continue
 			}
 			o := q.Options[r.opt]
@@ -553,20 +598,23 @@ func (m Model) questionView() string {
 			if f.picked[i][r.opt] {
 				mark = map[bool]string{true: "[x] ", false: "(•) "}[q.MultiSelect]
 			}
-			label := o.Label
+			// the label, then its description below it, both wrapped under the label
+			st := lipgloss.NewStyle()
 			if sel {
-				label = sBold.Render(label)
+				st = sBold
 			}
-			line := cursor + mark + label
+			tw := max(10, inner-2-4)
+			label := wrapLines(o.Label, tw)
+			var rest []string
+			for _, l := range label[1:] {
+				rest = append(rest, "    "+st.Render(l))
+			}
 			if o.Description != "" && o.Description != o.Label {
-				line += sMuted.Render("  " + o.Description)
+				for _, l := range wrapLines(o.Description, tw) {
+					rest = append(rest, "    "+sMuted.Render(l))
+				}
 			}
-			rowLine[ri] = len(lines)
-			line = truncate(line, inner)
-			if sel {
-				line = fillBg(line, inner, cSelBg)
-			}
-			lines = append(lines, line)
+			add(mark+st.Render(label[0]), rest)
 		}
 	}
 	lines = append(lines, "")
@@ -575,19 +623,26 @@ func (m Model) questionView() string {
 		submit = fillBg(sAccent.Render("▌ ")+sBold.Render("Send answers"), inner, cSelBg)
 	}
 	rowLine[len(f.rows)-1] = len(lines)
+	rowEnd[len(f.rows)-1] = len(lines)
 	lines = append(lines, submit)
 
-	// scroll so the cursor row shows, with its question's text when it fits
-	room := max(5, m.height-8)
-	at := rowLine[f.cur]
+	help := "↑↓ move · enter pick · type for your own answer · ctrl+s send · esc later"
+	if len(f.qs) > 1 {
+		help = "↑↓ move · tab next question · enter pick · type for your own answer · ctrl+s send · esc later"
+	}
+	helpLines := wrapLines(help, inner-1)
+
+	// scroll so the cursor row shows whole, with its question's text when it fits
+	room := max(5, m.height-7-len(helpLines))
+	at, end := rowLine[f.cur], rowEnd[f.cur]
 	if at < f.top {
 		f.top = at
 		for f.top > 0 && lines[f.top-1] != "" && at-f.top < room/2 { // reveal the question above its options
 			f.top--
 		}
 	}
-	if at >= f.top+room {
-		f.top = at - room + 1
+	if end >= f.top+room {
+		f.top = min(at, end-room+1)
 	}
 	f.top = min(f.top, max(0, len(lines)-room))
 	body := lines[f.top:min(len(lines), f.top+room)]
@@ -604,10 +659,19 @@ func (m Model) questionView() string {
 	if f.err != "" {
 		out = append(out, sRed.Render(" "+f.err))
 	}
-	help := "↑↓ move · enter pick · type for your own answer · ctrl+s send · esc later"
-	if len(f.qs) > 1 {
-		help = "↑↓ move · tab next question · enter pick · type for your own answer · ctrl+s send · esc later"
+	out = append(out, "")
+	for _, l := range helpLines {
+		out = append(out, sMuted.Render(" "+l))
 	}
-	out = append(out, "", sMuted.Render(" "+truncate(help, inner)))
 	return frame(out, w)
+}
+
+// wrapLines word-wraps plain text to w columns (long words are broken), one
+// entry per line; an empty text is one empty line.
+func wrapLines(s string, w int) []string {
+	var out []string
+	for _, para := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
+		out = append(out, strings.Split(ansi.Wrap(para, w, ""), "\n")...)
+	}
+	return out
 }
