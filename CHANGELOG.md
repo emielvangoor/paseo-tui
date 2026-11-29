@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-11-29
+
 ### Fixed
 
 - The keyboard help (`?`) lists the shortcuts it was missing: `space` and `enter` fold a project,
@@ -258,7 +260,8 @@ The first public release.
 - **Self-contained binaries** for macOS, Linux and Windows (arm64 and amd64). The bridge is embedded,
   and Paseo's own runtime is used when Node.js isn't installed.
 
-[Unreleased]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/emielvangoor/paseo-tui/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/emielvangoor/paseo-tui/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/emielvangoor/paseo-tui/compare/v0.9.0...v0.9.1
