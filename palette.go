@@ -445,7 +445,9 @@ func highlight(title string, pos []int, base lipgloss.Style) string {
 // Overlay floats the palette over the top third of the screen.
 func (p *Palette) Overlay(m Model, screen string) string {
 	box := p.box(m)
-	return floatOver(screen, box, max(0, (p.width-lipgloss.Width(strings.SplitN(box, "\n", 2)[0]))/2), max(1, p.height/8))
+	// near the top, so the list grows downwards while you type; a tall list moves up to fit
+	y := min(max(1, p.height/8), max(0, p.height-lipgloss.Height(box)))
+	return floatOver(screen, box, max(0, (p.width-lipgloss.Width(strings.SplitN(box, "\n", 2)[0]))/2), y)
 }
 
 // floatOver draws box on top of screen at column x, row y, keeping the

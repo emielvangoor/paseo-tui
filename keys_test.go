@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -21,6 +22,24 @@ func TestPaletteCtrlNP(t *testing.T) {
 	}
 	if done, _, _ := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); !done {
 		t.Fatal("esc should close the palette")
+	}
+}
+
+// The command center stays inside the window at every height, even when its
+// list fills the space it's allowed.
+func TestPaletteFitsWindow(t *testing.T) {
+	rows := []paletteRow{{header: "Actions"}}
+	for range 60 {
+		rows = append(rows, paletteRow{action: &paletteAction{"x", "Do something", "x"}})
+	}
+	for h := 12; h <= 80; h++ {
+		p := &Palette{rows: rows, sel: 1, input: textinput.New()}
+		p.SetSize(120, h)
+		screen := strings.TrimSuffix(strings.Repeat(strings.Repeat(".", 120)+"\n", h), "\n")
+		out := p.Overlay(Model{}, screen)
+		if n := strings.Count(out, "\n") + 1; n != h || !strings.Contains(out, "╰") {
+			t.Fatalf("height %d: %d lines, bottom border shown: %v", h, n, strings.Contains(out, "╰"))
+		}
 	}
 }
 

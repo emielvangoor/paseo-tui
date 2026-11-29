@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- The command center (`p`) no longer runs off the bottom of the window. A full list sat one eighth
+  down from the top and pushed its last line and bottom border off screen; it now moves up to fit.
+
 ## [0.11.2] - 2026-11-29
 
 ### Fixed
