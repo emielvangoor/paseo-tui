@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   question had the same problem.
 - An Oh My Pi checklist you're allowed to leave empty can be sent with nothing checked. "Send answers"
   asked you to answer it first.
+- An Oh My Pi checklist that comes back with options already checked shows them checked when its
+  "(N selected)" count covers every option, so unchecking one actually unchecks it. When the count
+  can't tell which are checked (after a restart), the form says how many are, instead of showing them
+  all unchecked.
 
 ## [0.11.2] - 2026-11-29
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,8 +64,9 @@ type question struct {
 
 // ompRound is one select round of an Oh My Pi question.
 type ompRound struct {
-	title string // the field's title, without the "(N selected) " of later rounds
-	done  string // the "[+] Done selecting" option of a multiple choice
+	title   string // the field's title, without the "(N selected) " of later rounds
+	done    string // the "[+] Done selecting" option of a multiple choice
+	checked int    // how many options Oh My Pi has checked already, the N of "(N selected)"
 }
 
 const ompOther = "Other (type your own)"
@@ -114,6 +116,9 @@ func ompSelectRound(p PermissionReq, q question) question {
 		return q
 	}
 	r := &ompRound{title: stripSelected(q.Question)}
+	if m := selectedCount.FindString(q.Question); m != "" {
+		r.checked, _ = strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(m, "("), " selected) "))
+	}
 	opts := q.Options[:0:0]
 	for _, o := range q.Options {
 		switch {
@@ -170,6 +175,7 @@ type questionForm struct {
 	text               []textarea.Model // own answer per question
 	err                string
 	checked            map[string]bool // an Oh My Pi multiple choice: options already checked in earlier rounds
+	note               string          // shown above the questions
 }
 
 // ompChecked is what an agent's Oh My Pi multiple choice has checked so far,
@@ -198,18 +204,36 @@ func (m *Model) openQuestion(agentID string, p PermissionReq, qs []question) (te
 		}
 	}
 	f.rows = append(f.rows, qRow{-1, 0})
-	if c, ok := m.ompChecked[agentID]; ok {
-		if len(qs) == 1 && qs[0].omp != nil && qs[0].omp.title == c.title {
-			f.checked = c.labels // the same question again: it shows what's checked already
-			for j, o := range qs[0].Options {
-				if c.labels[o.Label] {
+	if len(qs) == 1 && qs[0].omp != nil && qs[0].omp.checked > 0 {
+		// Oh My Pi's later rounds say how many options are checked, not which:
+		// what this question picked before, or all of them when the count says so
+		q := qs[0]
+		labels := map[string]bool{}
+		if c, ok := m.ompChecked[agentID]; ok && c.title == q.omp.title {
+			for l, on := range c.labels {
+				if on {
+					labels[l] = true
+				}
+			}
+		}
+		if len(labels) != q.omp.checked && q.omp.checked >= len(q.Options) {
+			labels = map[string]bool{}
+			for _, o := range q.Options {
+				labels[o.Label] = true
+			}
+		}
+		if len(labels) == q.omp.checked {
+			f.checked = labels // it shows what's checked already
+			for j, o := range q.Options {
+				if labels[o.Label] {
 					f.picked[0][j] = true
 				}
 			}
 		} else {
-			delete(m.ompChecked, agentID)
+			f.note = fmt.Sprintf("%d already checked in the agent; picking one switches it", q.omp.checked)
 		}
 	}
+	delete(m.ompChecked, agentID)
 	m.question, m.overlay = f, ovQuestion
 	if m.focus == focusInput {
 		m.focus, m.slash = focusList, nil
@@ -680,7 +704,11 @@ func (m Model) questionView() string {
 	helpLines := wrapLines(help, inner-1)
 
 	// scroll so the cursor row shows whole, with its question's text when it fits
-	room := max(5, m.height-7-len(helpLines))
+	noteLines := 0
+	if f.note != "" {
+		noteLines = 2
+	}
+	room := max(5, m.height-7-len(helpLines)-noteLines)
 	at, end := rowLine[f.cur], rowEnd[f.cur]
 	if at < f.top {
 		f.top = at
@@ -702,6 +730,9 @@ func (m Model) questionView() string {
 		title += sMuted.Render(fmt.Sprintf("   %d%%", min(100, (f.top+room)*100/len(lines))))
 	}
 	out := []string{title, ""}
+	if f.note != "" {
+		out = append(out, sYellow.Render(" "+truncate(f.note, inner-2)), "")
+	}
 	out = append(out, body...)
 	if f.err != "" {
 		out = append(out, sRed.Render(" "+f.err))

@@ -295,4 +295,28 @@ func TestAskMultiRoundsWithHeader(t *testing.T) {
 	if plan = m.askPlans["a"]; !plan.finished || len(plan.sent) != 0 {
 		t.Fatalf("nothing checked should answer Done selecting at once: %+v", plan)
 	}
+
+	// paseo-tui restarted mid-question: "(3 selected)" of three options means all are
+	// checked, so the form shows them checked and unchecking one sends that one
+	m = &Model{perms: map[string][]PermissionReq{}, askPlans: map[string]*askPlan{}}
+	m.perms["a"] = []PermissionReq{round("1", "Fruits\n\n(3 selected) Pick the fruits you like", true)}
+	_, qs, _ = m.pendingQuestion("a")
+	mm, _ = m.openQuestion("a", m.perms["a"][0], qs)
+	*m = mm.(Model)
+	if len(m.question.picked[0]) != 3 {
+		t.Fatalf("all three should show checked: %v", m.question.picked[0])
+	}
+	delete(m.question.picked[0], 1) // uncheck Banana
+	m.submitQuestion()
+	if plan = m.askPlans["a"]; len(plan.sent) != 1 || plan.sent[0] != "Banana" {
+		t.Fatalf("sent %v, want only Banana switched off", plan.sent)
+	}
+	// fewer checked than options, and no memory of which: the form says so
+	m.perms["a"] = []PermissionReq{round("2", "Fruits\n\n(1 selected) Pick the fruits you like", true)}
+	_, qs, _ = m.pendingQuestion("a")
+	mm, _ = m.openQuestion("a", m.perms["a"][0], qs)
+	*m = mm.(Model)
+	if len(m.question.picked[0]) != 0 || !strings.Contains(m.question.note, "1 already checked") {
+		t.Fatalf("unknown checks: picked %v, note %q", m.question.picked[0], m.question.note)
+	}
 }
