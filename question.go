@@ -252,7 +252,8 @@ func (f *questionForm) nextQuestion(q, dir int) tea.Cmd {
 
 func (f *questionForm) answered(i int) bool {
 	q := f.qs[i]
-	if len(f.picked[i]) > 0 {
+	// Oh My Pi offers "Done selecting" only when picking nothing is allowed
+	if len(f.picked[i]) > 0 || (q.omp != nil && q.omp.done != "") {
 		return true
 	}
 	if !q.showsText() {

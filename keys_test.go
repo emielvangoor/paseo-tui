@@ -282,4 +282,17 @@ func TestAskMultiRoundsWithHeader(t *testing.T) {
 	if !sent(m, round("3", q2, true)) || !plan.finished {
 		t.Fatalf("Done selecting not sent: %+v", plan)
 	}
+
+	// an optional one can be sent with nothing checked: straight to Done selecting
+	m = &Model{perms: map[string][]PermissionReq{}, askPlans: map[string]*askPlan{}}
+	m.perms["a"] = []PermissionReq{round("1", q, true)}
+	_, qs, _ = m.pendingQuestion("a")
+	mm, _ = m.openQuestion("a", m.perms["a"][0], qs)
+	*m = mm.(Model)
+	if m.submitQuestion() == nil || m.question != nil {
+		t.Fatalf("an optional multiple choice with nothing checked wasn't sent: %v", m.question.err)
+	}
+	if plan = m.askPlans["a"]; !plan.finished || len(plan.sent) != 0 {
+		t.Fatalf("nothing checked should answer Done selecting at once: %+v", plan)
+	}
 }

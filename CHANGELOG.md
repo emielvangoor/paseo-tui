@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The message box grows as soon as a word wraps to the next line. It counted characters, so the word
   that moved down stayed hidden until a few more words filled the line. The own-answer field of a
   question had the same problem.
+- An Oh My Pi checklist you're allowed to leave empty can be sent with nothing checked. "Send answers"
+  asked you to answer it first.
 
 ## [0.11.2] - 2026-11-29
 
