@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- A default provider, model and thinking level for new agents, under **New agents** in the settings
+  (`c`, `[new_agents]` in `config.toml`). New workspace (`N`) and new tabs (`n`) start with them;
+  left empty, they start with what you picked last, as before. The lists come from your daemon.
+
 ## [0.11.3] - 2026-11-30
 
 ### Fixed

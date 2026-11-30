@@ -24,6 +24,11 @@ type Config struct {
 	Startup struct {
 		Open string `toml:"open"` // recent | command-center | new
 	} `toml:"startup"`
+	NewAgents struct {
+		Provider string `toml:"provider"` // "" remembers the last choice
+		Model    string `toml:"model"`    // "" is the provider's default
+		Thinking string `toml:"thinking"` // "" is the model's default
+	} `toml:"new_agents"`
 	Header struct {
 		Show        bool `toml:"show"`
 		Branch      bool `toml:"branch"`
@@ -79,6 +84,7 @@ const (
 	setInt
 	setString
 	setChoice
+	setPick // a choice from what the daemon offers (providers, models), filled in by the panel
 )
 
 type setting struct {
@@ -93,8 +99,8 @@ type setting struct {
 }
 
 var sectionTitles = map[string]string{
-	"general": "General", "startup": "Startup", "header": "Header", "tabs": "Tabs", "sidebar": "Sidebar",
-	"transcript": "Transcript", "behavior": "Behavior", "tools": "Tools",
+	"general": "General", "startup": "Startup", "new_agents": "New agents", "header": "Header", "tabs": "Tabs",
+	"sidebar": "Sidebar", "transcript": "Transcript", "behavior": "Behavior", "tools": "Tools",
 }
 
 func (c *Config) settings() []setting {
@@ -104,6 +110,12 @@ func (c *Config) settings() []setting {
 		{section: "startup", key: "open", label: "On start, open", kind: setChoice, s: &c.Startup.Open,
 			choices: [][2]string{{"recent", "the most recent agent"}, {"command-center", "the command center"}, {"new", "a new workspace"}},
 			help:    "What paseo-tui shows when it starts: the agent you used last, the command center to pick one, or the New workspace form (N)."},
+		{section: "new_agents", key: "provider", label: "Provider", kind: setPick, s: &c.NewAgents.Provider,
+			help: "The provider New workspace (N) and new tabs (n) start with. Empty: the one you picked last."},
+		{section: "new_agents", key: "model", label: "Model", kind: setPick, s: &c.NewAgents.Model, hidden: c.NewAgents.Provider == "",
+			help: "The model new agents start with. Empty: the provider's default."},
+		{section: "new_agents", key: "thinking", label: "Thinking", kind: setPick, s: &c.NewAgents.Thinking, hidden: c.NewAgents.Provider == "",
+			help: "The thinking level new agents start with. Empty: the model's default."},
 		{section: "header", key: "show", label: "Show the header", kind: setBool, b: &c.Header.Show,
 			help: "The project › workspace line above the tabs. Off gives the transcript one more line."},
 		{section: "header", key: "branch", label: "Branch", kind: setBool, b: &c.Header.Branch, hidden: !c.Header.Show,

@@ -1957,6 +1957,9 @@ func (m Model) openNewFormMode(asTab bool, projectID string) (tea.Model, tea.Cmd
 	}
 	f.fixIso()
 	f.provider, f.model, f.thinking = m.state.NewProvider, m.state.NewModel, m.state.NewThinking
+	if d := m.prefs.NewAgents; d.Provider != "" { // the default from the settings wins over the last choice
+		f.provider, f.model, f.thinking = d.Provider, d.Model, d.Thinking
+	}
 	if a := m.current(); a != nil && f.provider == "" {
 		f.provider, f.model = a.Snap.Provider, currentModel(a)
 	}
@@ -1971,18 +1974,24 @@ func (m Model) openNewFormMode(asTab bool, projectID string) (tea.Model, tea.Cmd
 	if p := f.project(); p != nil {
 		cmds = append(cmds, m.loadBranches(p.root))
 	}
-	if m.providers == nil && m.br != nil {
-		br := m.br
-		cmds = append(cmds, func() tea.Msg {
-			data, err := br.Call("providers", nil, 30*time.Second)
-			var p []Provider
-			if err == nil {
-				err = json.Unmarshal(data, &p)
-			}
-			return providersMsg{provs: p, err: err}
-		})
-	}
+	cmds = append(cmds, m.loadProviders())
 	return m, tea.Batch(cmds...)
+}
+
+// loadProviders asks for the providers once; providersMsg keeps them.
+func (m *Model) loadProviders() tea.Cmd {
+	if m.providers != nil || m.br == nil {
+		return nil
+	}
+	br := m.br
+	return func() tea.Msg {
+		data, err := br.Call("providers", nil, 30*time.Second)
+		var p []Provider
+		if err == nil {
+			err = json.Unmarshal(data, &p)
+		}
+		return providersMsg{provs: p, err: err}
+	}
 }
 
 // openFork opens the New agent form as a fork of the focused agent: a new tab in

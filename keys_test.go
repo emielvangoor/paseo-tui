@@ -320,3 +320,19 @@ func TestAskMultiRoundsWithHeader(t *testing.T) {
 		t.Fatalf("unknown checks: picked %v, note %q", m.question.picked[0], m.question.note)
 	}
 }
+
+// A default provider, model and thinking level from the settings wins over the
+// New workspace form's remembered choice; without one, the remembered choice stays.
+func TestNewAgentDefaults(t *testing.T) {
+	c := defaultConfig()
+	m := Model{prefs: c, state: &uiState{NewProvider: "codex", NewModel: "gpt-6", NewThinking: "high"}}
+	mm, _ := m.openNewFormMode(false, "")
+	if f := mm.(Model).form; f.provider != "codex" || f.model != "gpt-6" || f.thinking != "high" {
+		t.Fatalf("no default: got %s %s %s, want the remembered codex gpt-6 high", f.provider, f.model, f.thinking)
+	}
+	c.NewAgents.Provider, c.NewAgents.Model, c.NewAgents.Thinking = "claude", "claude-sonnet-5", "low"
+	mm, _ = m.openNewFormMode(false, "")
+	if f := mm.(Model).form; f.provider != "claude" || f.model != "claude-sonnet-5" || f.thinking != "low" {
+		t.Fatalf("default: got %s %s %s, want claude claude-sonnet-5 low", f.provider, f.model, f.thinking)
+	}
+}

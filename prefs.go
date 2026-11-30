@@ -27,7 +27,67 @@ func (m *Model) openPrefs() (tea.Model, tea.Cmd) {
 		m.focus, m.slash = focusList, nil
 		m.input.Blur()
 	}
-	return *m, nil
+	// the New agents choices list the daemon's providers and models
+	return *m, tea.Batch(m.loadProviders(), m.loadModels(m.prefs.NewAgents.Provider))
+}
+
+// pickChoices are the values a setPick setting can take, the empty one first;
+// a value that isn't listed (yet) is kept as it is.
+func (m Model) pickChoices(s setting) [][2]string {
+	d := m.prefs.NewAgents
+	var out [][2]string
+	switch s.key {
+	case "provider":
+		out = append(out, [2]string{"", "the last one picked"})
+		for _, p := range m.providers {
+			if p.Enabled != "Disabled" {
+				out = append(out, [2]string{p.Provider, orDefault(p.Label, p.Provider)})
+			}
+		}
+	case "model":
+		out = append(out, [2]string{"", "the provider's default"})
+		for _, md := range m.modelCache[d.Provider] {
+			out = append(out, [2]string{md.ID, orDefault(md.Label, md.ID)})
+		}
+	case "thinking": // a model's own levels; with the provider's default model, only its default
+		out = append(out, [2]string{"", "the model's default"})
+		for _, md := range m.modelCache[d.Provider] {
+			if md.ID == d.Model {
+				for _, t := range md.ThinkingOptions {
+					out = append(out, [2]string{t.ID, orDefault(t.Label, t.ID)})
+				}
+			}
+		}
+	}
+	for _, c := range out {
+		if c[0] == *s.s {
+			return out
+		}
+	}
+	return append(out, [2]string{*s.s, *s.s})
+}
+
+// stepPick moves a setPick setting d places through its choices. A new provider
+// starts from its default model, a new model from its default thinking level.
+func (m *Model) stepPick(s setting, d int) tea.Cmd {
+	choices := m.pickChoices(s)
+	i := 0
+	for j, c := range choices {
+		if c[0] == *s.s {
+			i = j
+		}
+	}
+	next := choices[(i+d+len(choices))%len(choices)][0]
+	m.changePref(func(c *Config, s setting) {
+		*s.s = next
+		switch s.key {
+		case "provider":
+			c.NewAgents.Model, c.NewAgents.Thinking = "", ""
+		case "model":
+			c.NewAgents.Thinking = ""
+		}
+	})
+	return m.loadModels(m.prefs.NewAgents.Provider)
 }
 
 // changePref applies fn to a copy of the settings, then saves and applies the result.
@@ -69,7 +129,10 @@ func (m *Model) prefsKey(k tea.KeyMsg) tea.Cmd {
 		p.input, c = p.input.Update(k)
 		return c
 	}
-	step := func(d int) {
+	step := func(d int) tea.Cmd {
+		if s.kind == setPick {
+			return m.stepPick(s, d)
+		}
 		m.changePref(func(_ *Config, s setting) {
 			switch s.kind {
 			case setBool:
@@ -86,6 +149,7 @@ func (m *Model) prefsKey(k tea.KeyMsg) tea.Cmd {
 				*s.s = s.choices[(i+d+len(s.choices))%len(s.choices)][0]
 			}
 		})
+		return nil
 	}
 	switch k.String() {
 	case "esc", "q", "c":
@@ -99,9 +163,9 @@ func (m *Model) prefsKey(k tea.KeyMsg) tea.Cmd {
 	case "end", "G":
 		p.sel = nextShown(all, len(all), -1)
 	case "left", "h", "-":
-		step(-1)
+		return step(-1)
 	case "right", "l", "+", "=":
-		step(1)
+		return step(1)
 	case "enter", " ":
 		if s.kind == setString || (s.kind == setInt && k.String() == "enter") {
 			in := pfInput("", s.value())
@@ -110,10 +174,10 @@ func (m *Model) prefsKey(k tea.KeyMsg) tea.Cmd {
 			p.input, p.editing = in, true
 			return p.input.Focus()
 		}
-		step(1)
+		return step(1)
 	case "r":
 		def := defaultConfig().settings()[p.sel]
-		m.changePref(func(_ *Config, s setting) {
+		m.changePref(func(c *Config, s setting) {
 			switch s.kind {
 			case setBool:
 				*s.b = *def.b
@@ -121,6 +185,9 @@ func (m *Model) prefsKey(k tea.KeyMsg) tea.Cmd {
 				*s.i = *def.i
 			default:
 				*s.s = *def.s
+			}
+			if s.section == "new_agents" && s.key == "provider" {
+				c.NewAgents.Model, c.NewAgents.Thinking = "", ""
 			}
 		})
 	}
@@ -161,6 +228,16 @@ func (m Model) prefsView() string {
 			val = sMuted.Render("automatic")
 		case s.kind == setInt || s.kind == setChoice:
 			val = "‹ " + val + " ›"
+		case s.kind == setPick:
+			for _, c := range m.pickChoices(s) {
+				if c[0] == *s.s {
+					val = c[1]
+				}
+			}
+			if *s.s == "" {
+				val = sMuted.Render(val)
+			}
+			val = "‹ " + truncate(val, inner/2) + " ›"
 		}
 		label := "  " + s.label
 		if s.value() != def[i].value() {
