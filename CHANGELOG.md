@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
 ### Added
 
 - A default provider, model and thinking level for new agents, under **New agents** in the settings
@@ -291,7 +293,8 @@ The first public release.
 - **Self-contained binaries** for macOS, Linux and Windows (arm64 and amd64). The bridge is embedded,
   and Paseo's own runtime is used when Node.js isn't installed.
 
-[Unreleased]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.3...HEAD
+[Unreleased]: https://github.com/emielvangoor/paseo-tui/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.3...v0.12.0
 [0.11.3]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/emielvangoor/paseo-tui/compare/v0.11.0...v0.11.1
